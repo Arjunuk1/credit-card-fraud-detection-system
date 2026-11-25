@@ -1,91 +1,105 @@
-import streamlit as st
+import json
+
 import pandas as pd
-import pickle
+import streamlit as st
 
-# Load the pre-trained model using pickle
-with open('LogR_Model.pkl', 'rb') as model_file:
-    model = pickle.load(model_file)
+from prepare_fraud_data import prepare_dataset
 
-# Create a Streamlit web app
-st.title("Credit Card Fraud Detection System")
 
-# Add input fields for user input
-st.sidebar.header("User Input Features")
+st.set_page_config(page_title="Credit Card Fraud Detection", layout="wide")
+st.title("Credit Card Fraud Detection")
+st.caption("CE-2: transaction data profiling, cleaning, and preparation")
+st.info(
+    "This milestone prepares the ULB transaction dataset for analysis. "
+    "It does not yet train a fraud classifier or make live fraud predictions."
+)
 
-# Input fields for each feature
-limit_bal = st.sidebar.slider("LIMIT_BAL (Amount of Credit in NT dollars)", 0, 1000000, 50000)
-sex = st.sidebar.radio("SEX (Gender)", ["Male", "Female"])
-education = st.sidebar.radio("EDUCATION (Education Level)", ["Graduate School", "University", "High School", "Others"])
-marriage = st.sidebar.radio("MARRIAGE (Marital Status)", ["Married", "Single", "Others"])
-age = st.sidebar.slider("AGE (Age in years)", 20, 80, 30)
-pay_status_sept = st.sidebar.slider("PAY_0 (Repayment status in September, 2005)", -2, 8, 0)
-pay_status_aug = st.sidebar.slider("PAY_2 (Repayment status in August, 2005)", -2, 8, 0)
-pay_status_jul = st.sidebar.slider("PAY_3 (Repayment status in July, 2005)", -2, 8, 0)
-pay_status_jun = st.sidebar.slider("PAY_4 (Repayment status in June, 2005)", -2, 8, 0)
-pay_status_may = st.sidebar.slider("PAY_5 (Repayment status in May, 2005)", -2, 8, 0)
-pay_status_apr = st.sidebar.slider("PAY_6 (Repayment status in April, 2005)", -2, 8, 0)
-bill_amt_sept = st.sidebar.slider("BILL_AMT1 (Bill statement in September, 2005 - NT dollar)", 0, 1000000, 5000)
-bill_amt_aug = st.sidebar.slider("BILL_AMT2 (Bill statement in August, 2005 - NT dollar)", 0, 1000000, 5000)
-bill_amt_jul = st.sidebar.slider("BILL_AMT3 (Bill statement in July, 2005 - NT dollar)", 0, 1000000, 5000)
-bill_amt_jun = st.sidebar.slider("BILL_AMT4 (Bill statement in June, 2005 - NT dollar)", 0, 1000000, 5000)
-bill_amt_may = st.sidebar.slider("BILL_AMT5 (Bill statement in May, 2005 - NT dollar)", 0, 1000000, 5000)
-bill_amt_apr = st.sidebar.slider("BILL_AMT6 (Bill statement in April, 2005 - NT dollar)", 0, 1000000, 5000)
-pay_amt_sept = st.sidebar.slider("PAY_AMT1 (Previous payment in September, 2005 - NT dollar)", 0, 100000, 500)
-pay_amt_aug = st.sidebar.slider("PAY_AMT2 (Previous payment in August, 2005 - NT dollar)", 0, 100000, 500)
-pay_amt_jul = st.sidebar.slider("PAY_AMT3 (Previous payment in July, 2005 - NT dollar)", 0, 100000, 500)
-pay_amt_jun = st.sidebar.slider("PAY_AMT4 (Previous payment in June, 2005 - NT dollar)", 0, 100000, 500)
-pay_amt_may = st.sidebar.slider("PAY_AMT5 (Previous payment in May, 2005 - NT dollar)", 0, 100000, 500)
-pay_amt_apr = st.sidebar.slider("PAY_AMT6 (Previous payment in April, 2005 - NT dollar)", 0, 100000, 500)
+uploaded_file = st.file_uploader(
+    "Upload the ULB creditcard.csv dataset", type=["csv"]
+)
 
-# Define mappings for education and marriage
-education_mapping = {
-    "Graduate School": 1,
-    "University": 2,
-    "High School": 3,
-    "Others": 4
-}
+if uploaded_file is None:
+    st.markdown(
+        "Download the ULB dataset and upload `creditcard.csv`. "
+        "For reproducible files and visualizations, run "
+        "`python prepare_fraud_data.py data/creditcard.csv`."
+    )
+else:
+    if st.button("Prepare dataset"):
+        try:
+            source = pd.read_csv(uploaded_file)
+            prepared = prepare_dataset(source, source_name=uploaded_file.name)
+        except (ValueError, UnicodeDecodeError, pd.errors.ParserError) as error:
+            st.error(f"Could not prepare this dataset: {error}")
+            st.stop()
 
-marriage_mapping = {
-    "Married": 1,
-    "Single": 2,
-    "Others": 3
-}
+        profile = prepared.profile
+        if not profile["input_shape_matches_reference"]:
+            st.warning(
+                "The uploaded CSV dimensions differ from the commonly cited "
+                "284,807 × 31 version. The actual dimensions are shown below."
+            )
+        if not profile["duplicate_count_matches_reference"]:
+            st.warning(
+                "The exact-duplicate count differs from the commonly reported "
+                "1,081. The measured count is shown below; dataset mirrors can vary."
+            )
 
-# Create a DataFrame with user input data
-user_input_data = pd.DataFrame({
-    "LIMIT_BAL": [limit_bal],
-    "SEX": [1 if sex == "Male" else 2],  # Map 'Male' to 1 and 'Female' to 2
-    "EDUCATION": [education_mapping[education]],
-    "MARRIAGE": [marriage_mapping[marriage]],
-    "AGE": [age],
-    "PAY_0": [pay_status_sept],
-    "PAY_2": [pay_status_aug],
-    "PAY_3": [pay_status_jul],
-    "PAY_4": [pay_status_jun],
-    "PAY_5": [pay_status_may],
-    "PAY_6": [pay_status_apr],
-    "BILL_AMT1": [bill_amt_sept],
-    "BILL_AMT2": [bill_amt_aug],
-    "BILL_AMT3": [bill_amt_jul],
-    "BILL_AMT4": [bill_amt_jun],
-    "BILL_AMT5": [bill_amt_may],
-    "BILL_AMT6": [bill_amt_apr],
-    "PAY_AMT1": [pay_amt_sept],
-    "PAY_AMT2": [pay_amt_aug],
-    "PAY_AMT3": [pay_amt_jul],
-    "PAY_AMT4": [pay_amt_jun],
-    "PAY_AMT5": [pay_amt_may],
-    "PAY_AMT6": [pay_amt_apr]
-})
+        columns = st.columns(4)
+        columns[0].metric("Rows after cleaning", f"{len(prepared.cleaned):,}")
+        columns[1].metric(
+            "Exact duplicates removed",
+            f"{profile['duplicate_rows_removed']:,}",
+        )
+        columns[2].metric(
+            "Fraud cases",
+            f"{profile['class_counts_after_cleaning'].get('1', 0):,}",
+        )
+        columns[3].metric(
+            "Zero-amount transactions retained",
+            f"{profile['zero_amount_transactions_retained']:,}",
+        )
 
-# Predict button
-if st.sidebar.button("Predict"):
-    # Make predictions using the loaded model
-    predicted_default = model.predict(user_input_data)
+        st.subheader("Dataset profile")
+        st.write(
+            f"Input shape: **{profile['input_shape'][0]:,} × "
+            f"{profile['input_shape'][1]}** · "
+            f"Cleaned shape: **{profile['cleaned_shape'][0]:,} × "
+            f"{profile['cleaned_shape'][1]}**"
+        )
+        st.dataframe(pd.DataFrame(profile["columns"]), use_container_width=True)
 
-    # Display the prediction result
-    st.subheader("Prediction Result")
-    if predicted_default[0] == 1:
-        st.write("The model predicts that the client may default on their credit card payment.")
-    else:
-        st.write("The model predicts that the client is unlikely to default on their credit card payment.")
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Class distribution")
+            st.bar_chart(prepared.cleaned["Class"].value_counts().sort_index())
+        with right:
+            st.subheader("Top features by mutual information")
+            top_features = prepared.feature_rankings.head(15).set_index("feature")
+            st.bar_chart(top_features[["mutual_information"]])
+
+        st.subheader("Validation and preprocessing")
+        st.write(
+            f"- Missing values after cleaning: **{profile['missing_values_after']}**\n"
+            f"- Time range: **{profile['ranges']['Time']['min']:,.2f}–"
+            f"{profile['ranges']['Time']['max']:,.2f} seconds**\n"
+            f"- Amount range: **{profile['ranges']['Amount']['min']:,.2f}–"
+            f"{profile['ranges']['Amount']['max']:,.2f}**\n"
+            f"- Stratified split: **{profile['split']['train_rows']:,} train / "
+            f"{profile['split']['test_rows']:,} test rows**"
+        )
+        st.caption(profile["time_feature_note"])
+        st.caption(profile["categorical_encoding"])
+
+        st.download_button(
+            "Download dataset profile (JSON)",
+            data=json.dumps(profile, indent=2),
+            file_name="dataset_profile.json",
+            mime="application/json",
+        )
+        st.download_button(
+            "Download feature rankings (CSV)",
+            data=prepared.feature_rankings.to_csv(index=False),
+            file_name="feature_rankings.csv",
+            mime="text/csv",
+        )
