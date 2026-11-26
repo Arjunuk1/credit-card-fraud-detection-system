@@ -1,10 +1,9 @@
 # Credit Card Fraud Detection
 
 This project prepares transaction-level data for detecting fraudulent credit-card
-transactions. The CE-2 work profiles and validates the ULB dataset, removes exact
-duplicate rows, engineers features, visualizes class and feature information, and
-creates a stratified train/test split. It does **not** yet train or deploy a fraud
-classifier.
+transactions, trains and evaluates candidate classifiers, and provides a Streamlit
+demo for scoring transactions. It uses the labelled ULB dataset: `Class` is 0 for
+genuine transactions and 1 for fraud.
 
 ## Dataset
 
@@ -19,24 +18,24 @@ Use the ULB credit-card fraud dataset distributed as `creditcard.csv`:
 Download the CSV and place it at `data/creditcard.csv`. The dataset and generated
 artifacts are ignored by Git; do not commit the data file.
 
-## Run the CE-2 pipeline
+## Setup
 
 ```bash
 python -m pip install -r requirements.txt
+```
+
+## Run the complete workflow
+
+### 1. Prepare and profile the dataset
+
+```bash
 python prepare_fraud_data.py data/creditcard.csv
 ```
 
-By default, outputs are saved in `artifacts/`:
-
-- `dataset_profile.json`: source filename, shape, dtypes, column descriptions,
-  value ranges, missing-value checks, class counts, and measured duplicate count.
-- `cleaned_transactions.csv.gz`: rows after exact duplicate removal.
-- `X_train_scaled.csv.gz`, `X_test_scaled.csv.gz`, `y_train.csv`, and `y_test.csv`:
-  stratified 80:20 split; robust scaling is fitted on training data only.
-- `feature_rankings.csv`: absolute Pearson correlation and mutual information,
-  both computed using only the training split.
-- `class_distribution.png`, `amount_distribution.png`, and
-  `feature_importance.png`: exploratory analysis plots.
+This validates the file, removes exact duplicate rows, checks missing values and
+valid ranges, engineers features, ranks them, and creates a stratified 80:20 split.
+The output is saved in `artifacts/` and includes a dataset profile, prepared
+features and labels, rankings, and exploratory charts.
 
 The program reports the measured duplicate count and compares it with the
 commonly reported 1,081 rows; it does not assume every mirror has identical
@@ -44,6 +43,42 @@ contents. It rejects invalid ranges, non-finite values, explicit nulls, and
 unexpected target labels rather than silently imputing or discarding data.
 Zero-amount transactions are counted and retained because zero is not, by itself,
 evidence of a missing value. Legitimate extreme values are not trimmed.
+
+### 2. Train and evaluate models in the notebook
+
+Open [CreditCard.ipynb](./CreditCard.ipynb) in VS Code or Jupyter, choose the
+project Python environment, and run all cells. The notebook calls the same
+`prepare_dataset` and `engineer_features` functions as the command-line pipeline;
+it uses the same cleaned rows and 20% stratified holdout. It then splits the
+remaining 80% into training and validation portions, benchmarks six classifiers,
+selects by validation average precision, and evaluates the selected model once on
+the untouched test set.
+
+The notebook reports precision, recall, F1, average precision, and confusion
+counts, and shows validation and test charts. It saves the fitted model and demo
+data under `streamlit_demo/artifacts/`. These generated files are ignored by Git
+and can be recreated by running the notebook.
+
+### 3. Launch the fraud-prediction app
+
+After running the notebook:
+
+```bash
+python -m streamlit run streamlit_demo/app.py
+```
+
+The model-backed app can score one transaction, accept a small batch CSV, and
+show the held-out model results. It requires the generated model files from the
+notebook.
+
+The separate dataset-preparation dashboard is available with:
+
+```bash
+streamlit run credit_card_fraud_detection_system.py
+```
+
+Upload `creditcard.csv` there to inspect the profile and feature analysis; this
+dashboard itself does not train a model.
 
 ## Feature preparation notes
 
@@ -56,13 +91,3 @@ evidence of a missing value. Legitimate extreme values are not trimmed.
   to label- or one-hot-encode; `Class` is the binary target and is not an input.
 - The 80:20 split is stratified by `Class`. Feature ranking and `RobustScaler`
   fitting use training data only to avoid test-data leakage.
-
-## Interactive data-preparation app
-
-```bash
-streamlit run credit_card_fraud_detection_system.py
-```
-
-Upload `creditcard.csv` to view the dataset profile, class distribution, and
-feature rankings. The app reflects the CE-2 preparation milestone; it does not
-claim to make live fraud predictions.

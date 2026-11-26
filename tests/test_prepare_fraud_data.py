@@ -3,7 +3,11 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from prepare_fraud_data import EXPECTED_COLUMNS, prepare_dataset
+from prepare_fraud_data import (
+    EXPECTED_COLUMNS,
+    engineer_features,
+    prepare_dataset,
+)
 
 
 def sample_transactions(rows: int = 100) -> pd.DataFrame:
@@ -54,6 +58,23 @@ class PrepareFraudDataTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Class must contain only"):
             prepare_dataset(source)
+
+    def test_feature_engineering_is_shared_and_excludes_target(self) -> None:
+        source = sample_transactions()
+
+        features = engineer_features(source)
+
+        self.assertEqual(len(features), len(source))
+        self.assertNotIn("Class", features.columns)
+        self.assertIn("Time_day_sin", features.columns)
+        self.assertIn("Amount_log1p", features.columns)
+        self.assertAlmostEqual(features.loc[0, "Amount_log1p"], 0.0)
+
+    def test_feature_engineering_rejects_missing_transaction_columns(self) -> None:
+        source = sample_transactions().drop(columns="V1")
+
+        with self.assertRaisesRegex(ValueError, "Missing transaction feature"):
+            engineer_features(source)
 
 
 if __name__ == "__main__":

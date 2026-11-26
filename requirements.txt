@@ -3,3 +3,7 @@ pandas
 matplotlib
 scikit-learn
 streamlit
+joblib
+threadpoolctl
+ipykernel
+ipython

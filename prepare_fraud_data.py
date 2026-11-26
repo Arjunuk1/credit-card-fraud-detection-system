@@ -48,6 +48,43 @@ class PreparedDataset:
     feature_rankings: pd.DataFrame
 
 
+def engineer_features(transactions: pd.DataFrame) -> pd.DataFrame:
+    """Validate transaction inputs and apply the shared model feature transforms."""
+    if not transactions.columns.is_unique:
+        raise ValueError("Transaction columns must have unique names.")
+
+    missing_columns = [
+        column for column in FEATURE_COLUMNS if column not in transactions.columns
+    ]
+    if missing_columns:
+        raise ValueError(
+            "Missing transaction feature columns: " + ", ".join(missing_columns)
+        )
+
+    raw = transactions.loc[:, FEATURE_COLUMNS].copy()
+    for column in FEATURE_COLUMNS:
+        try:
+            raw[column] = pd.to_numeric(raw[column], errors="raise")
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                f"Transaction feature {column!r} must contain numeric values."
+            ) from error
+
+    values = raw.to_numpy(dtype=np.float64)
+    if not np.isfinite(values).all():
+        raise ValueError("Transaction features must contain finite values.")
+    if (raw[["Time", "Amount"]] < 0).any().any():
+        raise ValueError("Time and Amount must be non-negative.")
+
+    elapsed_day_seconds = raw["Time"] % SECONDS_PER_DAY
+    angle = 2 * np.pi * elapsed_day_seconds / SECONDS_PER_DAY
+    features = raw.drop(columns=["Time", "Amount"]).copy()
+    features["Time_day_sin"] = np.sin(angle)
+    features["Time_day_cos"] = np.cos(angle)
+    features["Amount_log1p"] = np.log1p(raw["Amount"])
+    return features
+
+
 def prepare_dataset(
     source: pd.DataFrame, source_name: str = "uploaded CSV"
 ) -> PreparedDataset:
@@ -94,13 +131,7 @@ def prepare_dataset(
     if cleaned[TARGET].nunique() != 2:
         raise ValueError("Both Class values must remain after duplicate removal.")
 
-    # Time has no clock-time anchor, so this is a relative 24-hour cycle only.
-    elapsed_day_seconds = cleaned["Time"] % SECONDS_PER_DAY
-    angle = 2 * np.pi * elapsed_day_seconds / SECONDS_PER_DAY
-    X = cleaned.drop(columns=[TARGET, "Time", "Amount"]).copy()
-    X["Time_day_sin"] = np.sin(angle)
-    X["Time_day_cos"] = np.cos(angle)
-    X["Amount_log1p"] = np.log1p(cleaned["Amount"])
+    X = engineer_features(cleaned)
     y = cleaned[TARGET].astype("int64")
 
     X_train_raw, X_test_raw, y_train, y_test = train_test_split(
